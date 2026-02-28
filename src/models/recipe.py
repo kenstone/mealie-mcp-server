@@ -1,12 +1,14 @@
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class RecipeIngredient(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     quantity: Optional[float] = None
-    unit: Optional[str] = None
-    food: Optional[str] = None
+    unit: Optional[Any] = None
+    food: Optional[Any] = None
     note: str
     isFood: Optional[bool] = True
     disableAmount: Optional[bool] = False
@@ -17,6 +19,8 @@ class RecipeIngredient(BaseModel):
 
 
 class RecipeInstruction(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     id: Optional[str] = None
     title: Optional[str] = None
     summary: Optional[str] = None
@@ -25,6 +29,8 @@ class RecipeInstruction(BaseModel):
 
 
 class RecipeNutrition(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     calories: Optional[str] = None
     carbohydrateContent: Optional[str] = None
     cholesterolContent: Optional[str] = None
@@ -39,6 +45,8 @@ class RecipeNutrition(BaseModel):
 
 
 class RecipeSettings(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     public: bool = False
     showNutrition: bool = False
     showAssets: bool = False
@@ -49,6 +57,8 @@ class RecipeSettings(BaseModel):
 
 
 class Recipe(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
     id: str
     userId: str
     householdId: str
@@ -59,14 +69,14 @@ class Recipe(BaseModel):
     recipeServings: Optional[int] = None
     recipeYieldQuantity: Optional[int] = 0
     recipeYield: Optional[str] = None
-    totalTime: Optional[int] = None
-    prepTime: Optional[int] = None
-    cookTime: Optional[int] = None
-    performTime: Optional[int] = None
+    totalTime: Optional[Any] = None
+    prepTime: Optional[Any] = None
+    cookTime: Optional[Any] = None
+    performTime: Optional[Any] = None
     description: Optional[str] = None
-    recipeCategory: List[str] = Field(default_factory=list)
-    tags: List[str] = Field(default_factory=list)
-    tools: List[str] = Field(default_factory=list)
+    recipeCategory: List[Any] = Field(default_factory=list)
+    tags: List[Any] = Field(default_factory=list)
+    tools: List[Any] = Field(default_factory=list)
     rating: Optional[float] = None
     orgURL: Optional[str] = None
     dateAdded: str
