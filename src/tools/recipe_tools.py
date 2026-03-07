@@ -1,4 +1,5 @@
 import logging
+import re
 import traceback
 from typing import Any, Dict, List, Optional
 
@@ -9,6 +10,50 @@ from mealie import MealieFetcher
 from models.recipe import Recipe, RecipeIngredient, RecipeInstruction
 
 logger = logging.getLogger("mealie-mcp")
+
+_UUID_PATTERN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+
+
+def _is_uuid(value: str) -> bool:
+    """Check if a string looks like a UUID."""
+    return bool(_UUID_PATTERN.match(value))
+
+
+def _resolve_tags(mealie: MealieFetcher, tag_identifiers: List[str]) -> List[Dict[str, Any]]:
+    """Resolve a list of tag slugs or UUIDs to full tag objects."""
+    resolved = []
+    for identifier in tag_identifiers:
+        try:
+            if _is_uuid(identifier):
+                tag = mealie.get_tag(identifier)
+            else:
+                tag = mealie.get_tag_by_slug(identifier)
+            resolved.append({"id": tag["id"], "name": tag["name"], "slug": tag["slug"]})
+        except Exception as e:
+            raise ToolError(
+                f"Tag '{identifier}' not found. Use get_tags() to list available tags. Error: {str(e)}"
+            )
+    return resolved
+
+
+def _resolve_categories(mealie: MealieFetcher, category_identifiers: List[str]) -> List[Dict[str, Any]]:
+    """Resolve a list of category slugs or UUIDs to full category objects."""
+    resolved = []
+    for identifier in category_identifiers:
+        try:
+            if _is_uuid(identifier):
+                category = mealie.get_category(identifier)
+            else:
+                category = mealie.get_category_by_slug(identifier)
+            resolved.append({"id": category["id"], "name": category["name"], "slug": category["slug"]})
+        except Exception as e:
+            raise ToolError(
+                f"Category '{identifier}' not found. Use get_categories() to list available categories. Error: {str(e)}"
+            )
+    return resolved
 
 
 def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
@@ -138,7 +183,12 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
 
     @mcp.tool()
     def create_recipe(
-        name: str, ingredients: List[str], instructions: List[str]
+        name: str,
+        ingredients: List[str],
+        instructions: List[str],
+        tags: Optional[List[str]] = None,
+        categories: Optional[List[str]] = None,
+        additional_fields: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Create a new recipe
 
@@ -146,6 +196,14 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
             name: The name of the new recipe to be created.
             ingredients: A list of ingredients for the recipe include quantities and units.
             instructions: A list of instructions for preparing the recipe.
+            tags: List of tag slugs or IDs to assign. The server resolves them to full
+                Mealie tag objects. Use get_tags() to find available tags.
+            categories: List of category slugs or IDs to assign. The server resolves them
+                to full Mealie category objects. Use get_categories() to find available categories.
+            additional_fields: Dict of extra recipe fields to set. Available fields include:
+                prepTime (str), cookTime (str), performTime (str),
+                rating (float), orgURL (str), recipeServings (int),
+                recipeYieldQuantity (int), tools (List[str]), notes (List), extras (Dict).
 
         Returns:
             Dict[str, Any]: The created recipe details.
@@ -159,7 +217,14 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
             recipe.recipeInstructions = [
                 RecipeInstruction(text=i) for i in instructions
             ]
-            return mealie.update_recipe(slug, recipe.model_dump(exclude_none=True))
+            recipe_data = recipe.model_dump(exclude_none=True)
+            if tags is not None:
+                recipe_data["tags"] = _resolve_tags(mealie, tags)
+            if categories is not None:
+                recipe_data["recipeCategory"] = _resolve_categories(mealie, categories)
+            if additional_fields:
+                recipe_data.update(additional_fields)
+            return mealie.update_recipe(slug, recipe_data)
         except Exception as e:
             error_msg = f"Error creating recipe '{name}': {str(e)}"
             logger.error({"message": error_msg})
@@ -173,6 +238,9 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
         slug: str,
         ingredients: List[str],
         instructions: List[str],
+        tags: Optional[List[str]] = None,
+        categories: Optional[List[str]] = None,
+        additional_fields: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Replaces the ingredients and instructions of an existing recipe.
 
@@ -180,6 +248,16 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
             slug: The unique text identifier for the recipe to be updated.
             ingredients: A list of ingredients for the recipe include quantities and units.
             instructions: A list of instructions for preparing the recipe.
+            tags: List of tag slugs or IDs to assign. The server resolves them to full
+                Mealie tag objects. Use get_tags() to find available tags. If not provided,
+                existing tags are preserved.
+            categories: List of category slugs or IDs to assign. The server resolves them
+                to full Mealie category objects. Use get_categories() to find available
+                categories. If not provided, existing categories are preserved.
+            additional_fields: Dict of extra recipe fields to set. Available fields include:
+                prepTime (str), cookTime (str), performTime (str),
+                rating (float), orgURL (str), recipeServings (int),
+                recipeYieldQuantity (int), tools (List[str]), notes (List), extras (Dict).
 
         Returns:
             Dict[str, Any]: The updated recipe details.
@@ -192,7 +270,14 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
             recipe.recipeInstructions = [
                 RecipeInstruction(text=i) for i in instructions
             ]
-            return mealie.update_recipe(slug, recipe.model_dump(exclude_none=True))
+            recipe_data = recipe.model_dump(exclude_none=True)
+            if tags is not None:
+                recipe_data["tags"] = _resolve_tags(mealie, tags)
+            if categories is not None:
+                recipe_data["recipeCategory"] = _resolve_categories(mealie, categories)
+            if additional_fields:
+                recipe_data.update(additional_fields)
+            return mealie.update_recipe(slug, recipe_data)
         except Exception as e:
             error_msg = f"Error updating recipe '{slug}': {str(e)}"
             logger.error({"message": error_msg})
@@ -208,6 +293,11 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
         description: Optional[str] = None,
         recipe_yield: Optional[str] = None,
         total_time: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        categories: Optional[List[str]] = None,
+        replace_tags: bool = False,
+        replace_categories: bool = False,
+        additional_fields: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Partially update a recipe (only updates provided fields).
 
@@ -217,6 +307,21 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
             description: New description for the recipe (optional)
             recipe_yield: New yield/servings for the recipe (optional)
             total_time: New total time for the recipe (optional)
+            tags: List of tag slugs or IDs. The server resolves them to full Mealie tag
+                objects. By default, new tags are MERGED with existing tags. Pass an empty
+                list [] to clear all tags. Use get_tags() to find available tags.
+            categories: List of category slugs or IDs. The server resolves them to full
+                Mealie category objects. By default, new categories are MERGED with existing
+                categories. Pass an empty list [] to clear all categories. Use
+                get_categories() to find available categories.
+            replace_tags: If True, provided tags REPLACE all existing tags instead of
+                merging. Default False.
+            replace_categories: If True, provided categories REPLACE all existing
+                categories instead of merging. Default False.
+            additional_fields: Dict of extra recipe fields to set. Available fields include:
+                prepTime (str), cookTime (str), performTime (str),
+                rating (float), orgURL (str), recipeServings (int),
+                recipeYieldQuantity (int), tools (List[str]), notes (List), extras (Dict).
 
         Returns:
             Dict[str, Any]: The updated recipe details.
@@ -233,6 +338,46 @@ def register_recipe_tools(mcp: FastMCP, mealie: MealieFetcher) -> None:
                 recipe_data["recipeYield"] = recipe_yield
             if total_time is not None:
                 recipe_data["totalTime"] = total_time
+
+            # Fetch existing recipe if we need to merge tags or categories
+            existing_recipe = None
+            needs_existing = (
+                (tags is not None and len(tags) > 0 and not replace_tags)
+                or (categories is not None and len(categories) > 0 and not replace_categories)
+            )
+            if needs_existing:
+                existing_recipe = mealie.get_recipe(slug)
+
+            if tags is not None:
+                if len(tags) == 0:
+                    recipe_data["tags"] = []
+                else:
+                    resolved_tags = _resolve_tags(mealie, tags)
+                    if replace_tags:
+                        recipe_data["tags"] = resolved_tags
+                    else:
+                        existing_tags = existing_recipe.get("tags", [])
+                        merged = {t["id"]: t for t in existing_tags}
+                        for t in resolved_tags:
+                            merged[t["id"]] = t
+                        recipe_data["tags"] = list(merged.values())
+
+            if categories is not None:
+                if len(categories) == 0:
+                    recipe_data["recipeCategory"] = []
+                else:
+                    resolved_cats = _resolve_categories(mealie, categories)
+                    if replace_categories:
+                        recipe_data["recipeCategory"] = resolved_cats
+                    else:
+                        existing_cats = existing_recipe.get("recipeCategory", [])
+                        merged = {c["id"]: c for c in existing_cats}
+                        for c in resolved_cats:
+                            merged[c["id"]] = c
+                        recipe_data["recipeCategory"] = list(merged.values())
+
+            if additional_fields:
+                recipe_data.update(additional_fields)
 
             if not recipe_data:
                 raise ValueError("At least one field must be provided to update")
