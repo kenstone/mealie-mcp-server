@@ -3,13 +3,42 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class IngredientUnit(BaseModel):
+    id: Optional[str] = None
+    name: str
+    pluralName: Optional[str] = None
+    description: str = ""
+    extras: Optional[Dict[str, Any]] = None
+    fraction: bool = True
+    abbreviation: str = ""
+    pluralAbbreviation: Optional[str] = ""
+    useAbbreviation: bool = False
+    aliases: List[Any] = Field(default_factory=list)
+    createdAt: Optional[str] = None
+    updatedAt: Optional[str] = None
+
+
+class IngredientFood(BaseModel):
+    id: Optional[str] = None
+    name: str
+    pluralName: Optional[str] = None
+    description: str = ""
+    extras: Optional[Dict[str, Any]] = None
+    labelId: Optional[str] = None
+    label: Optional[Any] = None
+    aliases: List[Any] = Field(default_factory=list)
+    householdsWithIngredientFood: List[str] = Field(default_factory=list)
+    createdAt: Optional[str] = None
+    updatedAt: Optional[str] = None
+
+
 class RecipeIngredient(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     quantity: Optional[float] = None
-    unit: Optional[Any] = None
-    food: Optional[Any] = None
-    note: str
+    unit: Optional[IngredientUnit] = None
+    food: Optional[IngredientFood] = None
+    note: Optional[str] = None
     isFood: Optional[bool] = True
     disableAmount: Optional[bool] = False
     display: Optional[str] = None
